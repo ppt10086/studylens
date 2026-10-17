@@ -2515,7 +2515,7 @@ html{ overflow-anchor:none }
             <div class="kv"><span class="kk">自动适配屏幕</span><span class="vv"><label class="switch"><input type="checkbox" id="set-autoscale"><span class="sl"></span></label></span></div>
             <div class="kv"><span class="kk">界面缩放</span><span class="vv" style="display:flex;align-items:center;gap:10px"><input type="range" id="set-scale" min="85" max="150" step="5" style="width:130px"><b id="set-scale-val">100%</b></span></div>
             <div class="kv"><span class="kk">外观主题</span><span class="vv"><select id="set-theme" style="width:130px"><option value="light">浅色</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></span></div><div class="kv"><span class="kk">主题色</span><span class="vv" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap"><span class="acc-row" id="set-accent" role="radiogroup" aria-label="主题色"></span><span class="acc-name" id="acc-name">石墨</span></span></div><div class="acc-prev" id="acc-prev" aria-hidden="true"><span class="ap-btn">主按钮</span><span class="ap-chip on">选中态</span><span class="ap-bar"><i style="width:62%"></i></span><span class="ap-tag">标签</span><span class="ap-dot"></span></div><div class="muted" style="font-size:12.5px; line-height:1.6; margin:2px 0 12px; max-width:30em">上面就是主题色的作用范围（主按钮 / 选中态 / 进度 / 标签 / 点缀图标）；底色与文字始终保持中性灰。</div>
-            <span hidden id="set-version">2.9.0</span>
+            <span hidden id="set-version">2.9.1</span>
           </section>
           <section class="set-pane" data-pane="data" hidden>
             <div class="card-title"><span class="dot"></span>数据与备份</div>
@@ -5339,11 +5339,46 @@ function fcFontSize(w){
 }
 
 /* ================= 筛选引擎 ================= */
+
+/* v2.9.1 新增：保证 `d.filter` 一定是一个**形状完整**的对象。
+   为什么需要它：`filter` 为 undefined 时，`f.target` / `f.bases` 会当场抛
+   `Cannot read properties of undefined (reading 'target')`，而这条错误发生在**启动流程**里
+   （`AppFilter.restoreIfNeeded()`），后果是 Splash 关不掉 —— 用户看到「加载中，请稍候......」永远转下去。
+   什么时候会缺：新账号首次启动、老存档缺字段、云端回滚到旧结构。
+   做法：缺就补一份默认（优先四级，没有就取注册表第一个），**并落盘**，避免每次启动都重建。 */
+function ensureFilterShape(d){
+  d = d || AppAuth.data();
+  let f = d.filter;
+  let created = false;
+  if(!f || typeof f !== 'object'){
+    f = {}; d.filter = f; created = true;
+  }
+  if(!f.target){
+    let def = 'cet4';
+    try{
+      const reg = (WL && WL.registry) || [];
+      if(!reg.some(x => x && x.id === def)) def = (reg[0] && reg[0].id) || 'cet4';
+    }catch(e){}
+    f.target = def; created = true;
+  }
+  if(!Array.isArray(f.bases)){ f.bases = []; created = true; }
+  if(typeof f.deriv !== 'boolean'){ f.deriv = false; created = true; }
+  if(created){
+    try{ AppAuth.save(d, true); }catch(e){}
+  }
+  return f;
+}
 const AppFilter = {
   result: null,
   async apply(embedOnly){
     const d = AppAuth.data();
-    const f = d.filter;
+    /* ⚠️ v2.9.1 修「应用遇到问题：Cannot read properties of undefined (reading 'target')」：
+       这里原来直接取 `d.filter`。但**新账号首次启动**（或老存档缺 `filter` 字段）时它是 `undefined`，
+       于是 `f.target` 当场抛错 → 启动流程中的 `restoreIfNeeded()` 一起失败 → Splash 关不掉 →
+       用户看到的就是「加载中，请稍候......」卡死 + 底部一条报错（实测复现出**完全相同**的错误串）。
+       修法：先确保 filter 存在且有 target —— 没有就用默认词库建一份**并落盘**，
+       这样既不会崩，也不会让用户停在"未选择词表"的空状态。 */
+    const f = ensureFilterShape(d);
     const target = await WL.ensure(f.target, { network: !embedOnly });
     const baseWords = [];
     for(const id of f.bases){
@@ -5399,7 +5434,8 @@ const AppFilter = {
          踩过的坑：先 await 词库、后无条件 apply()，会在等待期间把别处刚建好的词表覆盖掉，
          并把正在看的界面重画一遍（探针因此量到「已被替换掉」的节点，读出一堆 NaN）。
          现在等词库期间只要发现有结果了就直接让位，既不覆盖也不重画。 */
-      const f = AppAuth.data().filter;
+      /* v2.9.1：同样要防 `filter` 缺失（见 apply 里的说明）。 */
+      const f = ensureFilterShape(AppAuth.data());
       await WL.ensure(f.target, { network: true });
       for(const id of f.bases) await WL.ensure(id, { network: true });
       if(!this.needsRestore()) return false;
@@ -5440,7 +5476,7 @@ const AppData = {
     const s = AppAuth.current();
     if(!s) return;
     const payload = {
-      app:'个人学习系统', version:'2.9.0', exported: new Date().toISOString(),
+      app:'个人学习系统', version:'2.9.1', exported: new Date().toISOString(),
       user: s.user, data: AppAuth.data(),
       users: Store.get('users', {})
     };
@@ -5469,7 +5505,7 @@ const AppData = {
       const s = AppAuth.current();
       if(!s) return;
       const d = AppAuth.data();
-      const snap = { app:'个人学习系统', version:'2.9.0', exported:new Date().toISOString(), user:s.user, data:d };
+      const snap = { app:'个人学习系统', version:'2.9.1', exported:new Date().toISOString(), user:s.user, data:d };
       if(IDB.db){
         IDB.put('backup:auto', snap);
       } else {
@@ -6532,12 +6568,12 @@ const AppFilterUI = {
     // 在线优先 v2.0.0：词库一律在线加载，自动升级始终开启
     const d = AppAuth.data();
     if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    const f = d.filter;
-    if(!f.target) return;
+    const f = ensureFilterShape(d);      // v2.9.1：`d.filter` 可能缺失，直接读 f.target 会抛错
+    if(!f || !f.target) return;
     try{
       await WL.ensure(f.target, { network: true, preferOnline: true });
       for(const id of f.bases) await WL.ensure(id, { network: true, preferOnline: true });
-      const cur = AppAuth.data().filter;
+      const cur = ensureFilterShape(AppAuth.data());
       if(cur.target === f.target && JSON.stringify(cur.bases) === JSON.stringify(f.bases)){
         const r = await AppFilter.apply(false);
         AppUI.renderResult();
