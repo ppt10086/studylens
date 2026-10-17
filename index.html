@@ -3615,7 +3615,42 @@ const AppAuth = {
     this.save(d);
     return d.profile;
   },
-  data(){ const s = this.current(); return s ? Store.get('u.'+s.user, this.defaultData()) : this.defaultData(); },
+  /* ⚠️ v2.9.3 修「Uncaught TypeError: Cannot read properties of undefined (reading 'cet4|abruptly')」：
+     原来这里把存档对象**原样返回**。只要存档缺了某个顶层字段（`wordState` 缺失就是用户遇到的那条，
+     另外 `filter` 缺失是上一轮那条），后面 20 多处 `d.wordState[key]` 就会当场抛错。
+     修法：**在唯一出口 `data()` 做结构补全**（不是在每个调用点各加一次判空 —— 那是 20 处补丁、必然漏）。
+     只补**缺失的顶层字段**，已有字段一律不动（不覆盖用户数据、不改已有内容）。 */
+  data(){
+    const s = this.current();
+    const raw = s ? Store.get('u.'+s.user, null) : null;
+    return this.ensureShape(raw || this.defaultData());
+  },
+  /* 补齐顶层字段：以 defaultData 的形状为模板，缺失才补；深一层只补对象/数组型的空壳。 */
+  ensureShape(d){
+    try{
+      if(!d || typeof d !== 'object') return this.defaultData();
+      const base = this.defaultData();
+      for(const k in base){
+        const want = base[k];
+        if(d[k] === undefined || d[k] === null){
+          d[k] = (want && typeof want === 'object')
+            ? (Array.isArray(want) ? want.slice() : JSON.parse(JSON.stringify(want)))
+            : want;
+          continue;
+        }
+        /* 顶层对象内部的关键子字段也补齐（如 settings.daily / stats.dayLog / filter.target）。 */
+        if(want && typeof want === 'object' && !Array.isArray(want) && typeof d[k] === 'object' && !Array.isArray(d[k])){
+          for(const k2 in want){
+            if(d[k][k2] === undefined || d[k][k2] === null){
+              const w2 = want[k2];
+              d[k][k2] = (w2 && typeof w2 === 'object') ? (Array.isArray(w2) ? w2.slice() : JSON.parse(JSON.stringify(w2))) : w2;
+            }
+          }
+        }
+      }
+      return d;
+    }catch(e){ return this.defaultData(); }
+  },
   save(d, silent){
     const s = this.current();
     if(!s) return;
