@@ -5,7 +5,7 @@
 将词汇学习与复习放在同一个简洁界面中。浏览器访问，无需安装桌面客户端。
 A browser-based workspace for vocabulary learning and review.
 
-[访问网站 · Open app](https://ppt10086.github.io/index-2/)
+[访问网站 · Open app](https://ppt10086.github.io/studylens/)
 
 ## 仓库定位 · Repository scope
 
