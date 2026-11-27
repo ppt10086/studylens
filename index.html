@@ -3799,7 +3799,7 @@ const AppAuth = {
   /* 在线优先前置检查：必须接入云端且当前可连通 */
   cloudReady(){
     if(!Supa.active()){
-      this.err('未接入云端数据库。请确认从 https://ppt10086.github.io/index-2/ 打开本站（本应用为在线优先，不支持离线/本地账号）。');
+      this.err('未接入云端数据库。请确认从 https://ppt10086.github.io/studylens/ 打开本站（本应用为在线优先，不支持离线/本地账号）。');
       return false;
     }
     if(!Net.ok){
@@ -3832,7 +3832,7 @@ const AppAuth = {
         badge.textContent = '在线优先 · 账号与学习进度保存在云端并实时同步';
         badge.style.color = 'var(--accent)';
       } else {
-        badge.textContent = '未接入云端数据库 · 请确认网址为 https://ppt10086.github.io/index-2/';
+        badge.textContent = '未接入云端数据库 · 请确认网址为 https://ppt10086.github.io/studylens/';
         badge.style.color = 'var(--warn)';
       }
     }
@@ -9387,7 +9387,7 @@ window.addEventListener('unhandledrejection', function(e){ showFatal(String((e.r
     if(!Supa.active()){
       dropSplash();
       AppAuth.showAuth();
-      AppAuth.err('未接入云端数据库。请从 https://ppt10086.github.io/index-2/ 打开本站（本应用为在线优先）。');
+      AppAuth.err('未接入云端数据库。请从 https://ppt10086.github.io/studylens/ 打开本站（本应用为在线优先）。');
       return;
     }
     const bootUser = AppAuth.current();
